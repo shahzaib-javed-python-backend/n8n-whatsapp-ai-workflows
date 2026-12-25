@@ -1,0 +1,82 @@
+{
+  "name": "WhatsApp AI Lead & Support Bot (n8n)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-incoming",
+        "options": {}
+      },
+      "id": "webhook-trigger-01",
+      "name": "WhatsApp Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\nconst entry = body.entry?.[0]?.changes?.[0]?.value;\nconst msg = entry?.messages?.[0];\nif (!msg || !msg.text?.body) {\n  return [];\n}\nreturn [{\n  json: {\n    from: msg.from,\n    text: msg.text.body.trim(),\n    timestamp: msg.timestamp\n  }\n}];"
+      },
+      "id": "extract-message-02",
+      "name": "Extract Sender & Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a helpful bilingual (English & Roman Urdu) WhatsApp assistant. Answer clearly, qualify the lead's requirement, and flag 'HUMAN_HANDOFF' if pricing negotiation or urgent support is requested."
+            },
+            {
+              "content": "={{ $json.text }}"
+            }
+          ]
+        }
+      },
+      "id": "ai-reply-agent-03",
+      "name": "AI Intent & Reply Agent",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://facebook.com",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_WHATSAPP_CLOUD_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"to\": \"{{ $('Extract Sender & Message').item.json.from }}\",\n  \"type\": \"text\",\n  \"text\": { \"body\": {{ JSON.stringify($json.message.content) }} }\n}"
+      },
+      "id": "send-whatsapp-04",
+      "name": "Send WhatsApp Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [920, 300]
+    }
+  ],
+  "connections": {
+    "WhatsApp Webhook Trigger": {
+      "main": [[{ "node": "Extract Sender & Message", "type": "main", "index": 0 }]]
+    },
+    "Extract Sender & Message": {
+      "main": [[{ "node": "AI Intent & Reply Agent", "type": "main", "index": 0 }]]
+    },
+    "AI Intent & Reply Agent": {
+      "main": [[{ "node": "Send WhatsApp Reply", "type": "main", "index": 0 }]]
+    }
+  }
+}
